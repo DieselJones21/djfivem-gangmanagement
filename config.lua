@@ -6,12 +6,18 @@ Config.Locale = 'en'
 --- Distance used when recruiting nearby players
 Config.RecruitDistance = 5.0
 
---- Who can place / remove stash points
+--- Who can place / remove stash hubs
 --- 'admin' = ace permission only | 'boss' = gang boss grades | 'both'
 Config.PlacePermission = 'both'
 
---- Ace permission required for admin placement / gang money force actions
+--- Primary ace permission for admin placement
 Config.AdminAce = 'gangmanagement.admin'
+
+--- Extra aces that also count as admin (QBX often uses admin/god)
+Config.AdminAces = {
+    'admin',
+    'god',
+}
 
 --- Money account type taken from / given to the player on deposit / withdraw
 --- 'cash' or 'bank'
@@ -62,9 +68,8 @@ Config.Target = {
     size = vec3(1.2, 1.2, 2.0),
 }
 
---- Optional static locations. Prefer in-game placement (saved to DB).
---- stashType: 'shared' | 'boss' | 'personal' | 'menu'
---- 'menu' opens the full gang management menu without opening a stash first
+--- Optional static hub locations. Prefer in-game placement (saved to DB).
+--- Each location is one hub that exposes shared + boss + personal + menu.
 --[[
 Config.Gangs = {
     ballas = {
@@ -76,17 +81,10 @@ Config.Gangs = {
         },
         locations = {
             {
-                stashType = 'menu',
                 coords = vec3(0.0, 0.0, 0.0),
                 size = vec3(1.5, 1.5, 2.0),
                 rotation = 0.0,
-                label = 'Gang Management',
-            },
-            {
-                stashType = 'shared',
-                coords = vec3(0.0, 0.0, 0.0),
-                size = vec3(1.2, 1.2, 2.0),
-                rotation = 0.0,
+                label = 'Gang Stash Hub',
             },
         },
     },
@@ -96,7 +94,7 @@ Config.Gangs = {}
 
 --- Commands
 Config.Commands = {
-    placeStash = 'placestash',   -- /placestash [shared|boss|personal|menu]
+    placeStash = 'placestash',   -- /placestash (places one hub with all 3 stashes)
     removeStash = 'removestash', -- /removestash (nearest)
     openMenu = 'gangmenu',       -- optional fallback without target
 }

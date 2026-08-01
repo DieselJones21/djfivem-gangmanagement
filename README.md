@@ -25,11 +25,14 @@ ensure qbx_core
 ensure djfivem-gangmanagement
 ```
 
-4. Grant admin placement permission (optional):
+4. Grant admin placement permission (reconnect after adding):
 
 ```cfg
 add_ace group.admin gangmanagement.admin allow
+add_principal identifier.license:YOUR_LICENSE group.admin
 ```
+
+Admins also match the built-in `admin` / `god` aces via `Config.AdminAces`. Boss grades (`isboss = true`) can place when `Config.PlacePermission = 'both'`.
 
 5. Configure stash slots/weights and optional static locations in `config.lua`.
 
@@ -43,8 +46,8 @@ add_ace group.admin gangmanagement.admin allow
 | Gang money | Deposit / withdraw with DB balance + logs |
 | Members | Recruit nearby players, kick, change rank |
 | Ranks | Create / edit / delete grades (persisted + applied to qbx_core) |
-| Placement | Place menu / stash points in-world; saved to DB |
-| Access | `ox_target` zones + `/gangmenu` fallback |
+| Placement | Place one hub point in-world; all 3 stashes + menu on that point |
+| Access | `ox_target` on the hub (shared / personal / boss / menu) + `/gangmenu` |
 
 ## Config highlights
 
@@ -81,12 +84,13 @@ Config.Gangs = {
 | Command | Description |
 |---|---|
 | `/gangmenu` | Open management menu |
-| `/placestash [shared\|boss\|personal\|menu]` | Start placement mode |
-| `/removestash` | Remove nearest DB-placed stash |
+| `/placestash` | Place one stash hub (shared + boss + personal + menu) |
+| `/removestash` | Remove nearest DB-placed hub |
 
-Placement: move to position → **E** confirm → **X** cancel.
+Placement: move to position → **E** confirm → **X** cancel.  
+If you are an admin not in a gang, you will be asked which gang the hub belongs to.
 
-Bosses (and admins with ace) can also place/remove from the ox_lib menu.
+Bosses (and admins) can also place/remove from the ox_lib menu.
 
 ## Permissions
 
