@@ -28,31 +28,12 @@ function GetPlayerGang(player)
     return gang.name, gang.grade and gang.grade.level or 0, gang
 end
 
----@param source number
----@return boolean
-function IsAdmin(source)
-    return IsPlayerAceAllowed(tostring(source), Config.AdminAce)
-end
-
----@param gangName string
----@param grade number
----@return boolean
-function IsBossGrade(gangName, grade)
-    if exports.qbx_core:IsGradeBoss(gangName, grade) then
-        return true
-    end
-
-    local gang = exports.qbx_core:GetGang(gangName)
-    local gradeData = gang and gang.grades and gang.grades[grade]
-    return gradeData and gradeData.isboss == true or false
-end
-
 ---@param gangName string
 ---@param grade number
 ---@return boolean
 function HasBankAuth(gangName, grade)
     local gang = exports.qbx_core:GetGang(gangName)
-    local gradeData = gang and gang.grades and gang.grades[grade]
+    local gradeData = gang and gang.grades and (gang.grades[grade] or gang.grades[tostring(grade)])
     if not gradeData then return false end
     return gradeData.bankAuth == true or gradeData.isboss == true
 end
@@ -74,7 +55,7 @@ function EnsureGangAccess(source, requireBoss)
         return nil
     end
 
-    if requireBoss and not IsAdmin(source) and not IsBossGrade(gangName, grade) then
+    if requireBoss and not IsAdmin(source) and not PlayerIsBoss(player) then
         TriggerClientEvent('ox_lib:notify', source, {
             title = Locale('menu_title'),
             description = Locale('not_boss'),
@@ -177,13 +158,12 @@ lib.callback.register('dj_gang:server:getMenuData', function(source)
     local player, gangName, grade, gang = EnsureGangAccess(source, false)
     if not player then return nil end
 
-    local isBoss = IsBossGrade(gangName, grade) or IsAdmin(source)
+    local isBoss = PlayerIsBoss(player) or IsAdmin(source)
     local bankAuth = HasBankAuth(gangName, grade) or IsAdmin(source)
     local balance = GetGangBalance(gangName)
     local ranks = GetGangRanks(gangName)
     local members = GetGangMemberList(gangName)
-    local canPlace = IsAdmin(source)
-        or (Config.PlacePermission ~= 'admin' and isBoss)
+    local canPlace = CanPlaceStashes(source)
     local bossSettings = GetGangStashSettings(gangName).boss
     local canBossStash = isBoss
         or (bossSettings and not bossSettings.requireBoss and bankAuth)

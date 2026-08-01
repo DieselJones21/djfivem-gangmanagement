@@ -376,24 +376,10 @@ function OpenGangMenu()
     if data.canPlace then
         options[#options + 1] = {
             title = Locale('menu_place_stash'),
+            description = Locale('menu_place_stash_desc'),
             icon = 'fa-solid fa-map-pin',
             onSelect = function()
-                local input = lib.inputDialog(Locale('select_stash_type'), {
-                    {
-                        type = 'select',
-                        label = Locale('select_stash_type'),
-                        options = {
-                            { value = 'menu', label = Locale('menu_title') },
-                            { value = 'shared', label = Locale('menu_shared_stash') },
-                            { value = 'boss', label = Locale('menu_boss_stash') },
-                            { value = 'personal', label = Locale('menu_personal_stash') },
-                        },
-                        required = true,
-                    },
-                })
-                if input and input[1] then
-                    StartStashPlacement(input[1])
-                end
+                StartStashPlacement()
             end,
         }
         options[#options + 1] = {

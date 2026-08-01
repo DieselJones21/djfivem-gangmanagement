@@ -103,8 +103,8 @@ local function buildStaticLocations()
                 list[#list + 1] = {
                     id = ('cfg_%s_%s'):format(gangName, i),
                     gang = gangName,
-                    stashType = loc.stashType or 'menu',
-                    label = loc.label,
+                    stashType = loc.stashType or 'hub',
+                    label = loc.label or Locale('menu_hub_label'),
                     coords = { x = c.x, y = c.y, z = c.z },
                     size = { x = s.x, y = s.y, z = s.z },
                     rotation = loc.rotation or 0.0,
@@ -152,7 +152,8 @@ local function canOpenStash(source, gangName, grade, stashType)
     if not settings then return false, 'stash_open_fail' end
 
     if stashType == 'boss' then
-        if settings.requireBoss and not IsBossGrade(gangName, grade) then
+        local player = GetPlayer(source)
+        if settings.requireBoss and not IsAdmin(source) and not PlayerIsBoss(player) then
             return false, 'not_boss'
         end
         if settings.minGrade and grade < settings.minGrade then
@@ -162,6 +163,14 @@ local function canOpenStash(source, gangName, grade, stashType)
 
     return true
 end
+
+local HUB_TYPES = {
+    hub = true,
+    menu = true,
+    shared = true,
+    boss = true,
+    personal = true,
+}
 
 RegisterNetEvent('dj_gang:server:openStash', function(stashType, locationId)
     local src = source
@@ -184,7 +193,8 @@ RegisterNetEvent('dj_gang:server:openStash', function(stashType, locationId)
             Notify(src, Locale('stash_open_fail'), 'error')
             return
         end
-        if found.stashType ~= 'menu' and found.stashType ~= stashType then
+        -- Hub points expose all three stash types from one location
+        if not HUB_TYPES[found.stashType] then
             Notify(src, Locale('stash_open_fail'), 'error')
             return
         end
@@ -210,29 +220,27 @@ RegisterNetEvent('dj_gang:server:openStash', function(stashType, locationId)
     end
 end)
 
-RegisterNetEvent('dj_gang:server:placeStash', function(stashType, coords, rotation, size)
+RegisterNetEvent('dj_gang:server:placeStash', function(coords, rotation, size, targetGang)
     local src = source
     local player = GetPlayer(src)
     if not player then return end
 
-    local gangName, grade = GetPlayerGang(player)
-    local admin = IsAdmin(src)
-    local canPlace = admin
-
-    if Config.PlacePermission ~= 'admin' and gangName and IsBossGrade(gangName, grade) then
-        canPlace = true
-    end
-
-    if Config.PlacePermission == 'admin' and not admin then
-        canPlace = false
-    end
-
-    if not canPlace or not gangName then
+    local allowed = CanPlaceStashes(src)
+    if not allowed then
         Notify(src, Locale('not_boss'), 'error')
         return
     end
 
-    if stashType ~= 'shared' and stashType ~= 'boss' and stashType ~= 'personal' and stashType ~= 'menu' then
+    local gangName = GetPlayerGang(player)
+    if IsAdmin(src) and type(targetGang) == 'string' and targetGang ~= '' then
+        local gangDef = exports.qbx_core:GetGang(targetGang)
+        if gangDef then
+            gangName = targetGang
+        end
+    end
+
+    if not gangName then
+        Notify(src, Locale('select_gang_required'), 'error')
         return
     end
 
@@ -243,18 +251,11 @@ RegisterNetEvent('dj_gang:server:placeStash', function(stashType, coords, rotati
     local z = coords.z or coords[3]
     if not x or not y or not z then return end
 
-    local settings = GetGangStashSettings(gangName)[stashType == 'menu' and 'shared' or stashType]
-    local slots = settings and settings.slots or nil
-    local weight = settings and settings.weight or nil
-    local label = settings and settings.label or stashType
-
-    if stashType == 'menu' then
-        label = Locale('menu_title')
-        slots = nil
-        weight = nil
-    end
-
+    -- One hub point unlocks shared + boss + personal stashes
+    local stashType = 'hub'
+    local label = Locale('menu_hub_label')
     local sizeData = size or Config.Target.size
+
     local insertId = MySQL.insert.await([[
         INSERT INTO dj_gang_stashes (gang, stash_type, label, coords, size, rotation, slots, weight, created_by)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -265,13 +266,14 @@ RegisterNetEvent('dj_gang:server:placeStash', function(stashType, coords, rotati
         json.encode({ x = x, y = y, z = z }),
         json.encode({ x = sizeData.x or sizeData[1], y = sizeData.y or sizeData[2], z = sizeData.z or sizeData[3] }),
         rotation or 0.0,
-        slots,
-        weight,
+        nil,
+        nil,
         player.PlayerData.citizenid,
     })
 
-    if stashType ~= 'menu' then
-        registerStash(gangName, stashType, GetGangStashSettings(gangName)[stashType])
+    local settings = GetGangStashSettings(gangName)
+    for typeName, stashSettings in pairs(settings) do
+        registerStash(gangName, typeName, stashSettings)
     end
 
     local location = {
@@ -286,8 +288,6 @@ RegisterNetEvent('dj_gang:server:placeStash', function(stashType, coords, rotati
             z = (sizeData.z or sizeData[3]) + 0.0,
         },
         rotation = rotation or 0.0,
-        slots = slots,
-        weight = weight,
         source = 'database',
     }
 
@@ -301,18 +301,13 @@ RegisterNetEvent('dj_gang:server:removeStash', function(locationId)
     local player = GetPlayer(src)
     if not player then return end
 
-    local gangName, grade = GetPlayerGang(player)
-    local admin = IsAdmin(src)
-    local canPlace = admin
-
-    if Config.PlacePermission ~= 'admin' and gangName and IsBossGrade(gangName, grade) then
-        canPlace = true
-    end
-
-    if not canPlace then
+    if not CanPlaceStashes(src) then
         Notify(src, Locale('not_boss'), 'error')
         return
     end
+
+    local gangName = GetPlayerGang(player)
+    local admin = IsAdmin(src)
 
     local index, location
     for i, loc in ipairs(stashLocations) do
@@ -340,12 +335,9 @@ RegisterNetEvent('dj_gang:server:removeStash', function(locationId)
 end)
 
 lib.addCommand(Config.Commands.placeStash, {
-    help = 'Place a gang stash / menu point at your location',
-    params = {
-        { name = 'type', type = 'string', help = 'shared | boss | personal | menu', optional = true },
-    },
-}, function(source, args)
-    TriggerClientEvent('dj_gang:client:startPlacement', source, args.type or 'menu')
+    help = 'Place a gang stash hub (shared, boss, and personal at one point)',
+}, function(source)
+    TriggerClientEvent('dj_gang:client:startPlacement', source)
 end)
 
 lib.addCommand(Config.Commands.removeStash, {
