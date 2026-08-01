@@ -1,22 +1,6 @@
 local zones = {} ---@type table<string|number, number>
 local locations = {} ---@type table[]
 
-local function targetLabel(loc)
-    if loc.label and loc.label ~= '' then
-        return loc.label
-    end
-
-    if loc.stashType == 'boss' then
-        return Locale('target_open_boss')
-    elseif loc.stashType == 'personal' then
-        return Locale('target_open_personal')
-    elseif loc.stashType == 'shared' then
-        return Locale('target_open_shared')
-    end
-
-    return Locale('target_open_menu')
-end
-
 local function clearZones()
     for _, zoneId in pairs(zones) do
         exports.ox_target:removeZone(zoneId)
@@ -29,6 +13,14 @@ local function gangCanUse(loc)
     return PlayerGang.name == loc.gang
 end
 
+local function canUseBossStash()
+    if not HasGang() then return false end
+    if PlayerGang.isboss or PlayerGang.bankAuth then
+        return true
+    end
+    return false
+end
+
 ---@param loc table
 local function addZone(loc)
     local zoneKey = tostring(loc.id)
@@ -37,37 +29,45 @@ local function addZone(loc)
         zones[zoneKey] = nil
     end
 
-    local options = {}
-
-    if loc.stashType == 'menu' then
-        options[#options + 1] = {
+    local options = {
+        {
+            name = ('dj_gang_shared_%s'):format(zoneKey),
+            icon = 'fa-solid fa-boxes-stacked',
+            label = Locale('target_open_shared'),
+            distance = Config.Target.distance,
+            canInteract = function()
+                return gangCanUse(loc)
+            end,
+            onSelect = function()
+                TriggerServerEvent('dj_gang:server:openStash', 'shared', loc.id)
+            end,
+        },
+        {
+            name = ('dj_gang_personal_%s'):format(zoneKey),
+            icon = 'fa-solid fa-box',
+            label = Locale('target_open_personal'),
+            distance = Config.Target.distance,
+            canInteract = function()
+                return gangCanUse(loc)
+            end,
+            onSelect = function()
+                TriggerServerEvent('dj_gang:server:openStash', 'personal', loc.id)
+            end,
+        },
+        {
+            name = ('dj_gang_boss_%s'):format(zoneKey),
+            icon = 'fa-solid fa-vault',
+            label = Locale('target_open_boss'),
+            distance = Config.Target.distance,
+            canInteract = function()
+                return gangCanUse(loc) and canUseBossStash()
+            end,
+            onSelect = function()
+                TriggerServerEvent('dj_gang:server:openStash', 'boss', loc.id)
+            end,
+        },
+        {
             name = ('dj_gang_menu_%s'):format(zoneKey),
-            icon = Config.Target.icon,
-            label = Locale('target_open_menu'),
-            distance = Config.Target.distance,
-            canInteract = function()
-                return gangCanUse(loc)
-            end,
-            onSelect = function()
-                OpenGangMenu()
-            end,
-        }
-    else
-        options[#options + 1] = {
-            name = ('dj_gang_stash_%s'):format(zoneKey),
-            icon = Config.Target.icon,
-            label = targetLabel(loc),
-            distance = Config.Target.distance,
-            canInteract = function()
-                return gangCanUse(loc)
-            end,
-            onSelect = function()
-                TriggerServerEvent('dj_gang:server:openStash', loc.stashType, loc.id)
-            end,
-        }
-
-        options[#options + 1] = {
-            name = ('dj_gang_menu_from_%s'):format(zoneKey),
             icon = 'fa-solid fa-users-gear',
             label = Locale('target_open_menu'),
             distance = Config.Target.distance,
@@ -77,8 +77,8 @@ local function addZone(loc)
             onSelect = function()
                 OpenGangMenu()
             end,
-        }
-    end
+        },
+    }
 
     local c = loc.coords
     local s = loc.size or Config.Target.size

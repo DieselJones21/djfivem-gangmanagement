@@ -23,6 +23,7 @@ client_scripts {
 server_scripts {
     '@oxmysql/lib/MySQL.lua',
     'server/main.lua',
+    'server/permissions.lua',
     'server/stashes.lua',
     'server/money.lua',
     'server/members.lua',
